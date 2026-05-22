@@ -1,0 +1,161 @@
+---
+title: "hypo"
+output: html_document
+date: "2024-03-28"
+---
+
+```{r setup, include=FALSE}
+library(dplyr)
+library(ggplot2)
+ts <- read.csv("taylorswift-Features.csv")
+tracks<-read.csv("taylorswift-Tracks.csv")
+library(corrplot)
+```
+
+``` {r mv-release}
+mvRel <- ts %>% 
+  group_by(album_name) %>%
+  summarise(total_mv = sum(mv))
+
+mvRel1 <-mvRel %>%
+  mutate(album_name = factor(album_name, levels = album_name[order(-total_mv)]))
+
+print(mvRel1)
+
+```
+
+```{r mv-rel-viz}
+
+ggplot(mvRel1, aes(x=reorder(album_name,+total_mv), y=total_mv,fill=album_name)) + 
+  geom_bar(stat="identity")+
+  ggtitle("Music Video Releases for each Album")+
+  xlab("Albums")+
+  ylab("Total MV Released")+
+  geom_text(aes(label=total_mv), hjust=0.1)+
+  scale_fill_manual(values = c("#B5E5F8","#7A2E39","#C7A8CB","#EFC180","#A5C9A5","#746F70","#F7B0CC","#242E47","#C5AC90","#CDC9C1"))+
+  coord_flip() 
+  
+
+```
+
+
+```{r correlation-matrix}
+tempDf<- ts[,c("danceability","energy","key","loudness","mode","speechiness","acousticness","instrumentalness","liveness","valence","tempo","Plays","mv")]
+tempDf<- tempDf[,sapply(tempDf,is.numeric)]
+cor_data=cor(tempDf)
+print(cor_data)
+```
+
+## Including Plots
+
+You can also embed plots, for example:
+
+```{r pressure, echo=FALSE}
+corrplot(cor_data,method = 'color')
+```
+
+```{r Baseline-model}
+mv2 <- as.factor(ts$mv)
+model <- glm(mv2~danceability + energy + key + loudness + mode + speechiness + acousticness + instrumentalness + liveness + valence + tempo, data = tempDf, family = "binomial")
+summary(model)
+
+```
+
+```{r linear-independence}
+# Extract predicted log odds
+predicted_log_odds <- predict(model, type = "link")
+
+# Create data frame for plotting
+plot_data <- cbind(tempDf[, -which(names(tempDf) == "mv")], log_odds = predicted_log_odds)
+
+# Define function to create individual plots
+create_individual_plots <- function(plotting) {
+  ggplot(plot_data, aes_string(x = plotting, y = "log_odds")) +
+    geom_point() +
+    geom_smooth(method = "loess") +
+    labs(x = plotting, y = "Log Odds of Outcome")
+}
+
+# Create individual plots for each independent variable
+plots_list <- lapply(names(tempDf)[!names(tempDf) %in% "mv"], create_individual_plots)
+
+# Arrange plots in a grid
+gridExtra::grid.arrange(grobs = plots_list)
+
+
+```
+
+
+```{r log-linear-independence}
+mv2 <- as.factor(ts$mv)
+tempDf2 <- tempDf
+#print(tempDf2$key)
+tempDf2$speechiness <- log(tempDf2$speechiness)
+tempDf2$liveness <- log(tempDf2$liveness)
+
+model <- glm(mv2~danceability + energy + key + loudness + mode + speechiness + acousticness + instrumentalness + liveness + valence + tempo, data = tempDf2, family = "binomial")
+summary(model)
+
+
+# Extract predicted log odds
+predicted_log_odds <- predict(model, type = "link")
+
+# Create data frame for plotting
+plot_data <- cbind(tempDf2[, -which(names(tempDf2) == "mv")], log_odds = predicted_log_odds)
+
+# Define function to create individual plots
+create_individual_plots <- function(plotting) {
+  ggplot(plot_data, aes_string(x = plotting, y = "log_odds")) +
+    geom_point() +
+    geom_smooth(method = "loess") +
+    labs(x = plotting, y = "Log Odds of Outcome")
+}
+
+# Create individual plots for each independent variable
+plots_list <- lapply(names(tempDf2)[!names(tempDf2) %in% "mv"], create_individual_plots)
+
+# Arrange plots in a grid
+gridExtra::grid.arrange(grobs = plots_list)
+
+
+```
+
+```{r new-Baseline-model}
+mv2 <- as.factor(ts$mv)
+model <- glm(mv2~danceability + energy + key + loudness + mode + speechiness + acousticness + instrumentalness + valence + tempo, data = tempDf2, family = "binomial")
+summary(model)
+
+```
+
+
+```{r updated-model-loudness}
+model <- glm(as.factor(mv)~danceability + key + loudness + mode + speechiness + instrumentalness + valence + tempo, data = tempDf2, family = "binomial")
+summary(model)
+#keeping Loudness, removing energy & acousticness 
+
+exp(coef(model))
+
+```
+
+```{r updated-model-energy}
+model <- glm(as.factor(mv)~danceability + energy+ key  + mode + speechiness + instrumentalness  + valence + tempo, data = tempDf2, family = "binomial")
+summary(model)
+#keeping energy, removing loudness, acousticness 
+
+exp(coef(model)) 
+
+```
+
+``` {r updated-model-acoust}
+model <- glm(as.factor(mv)~danceability  + key  + mode + speechiness + acousticness + instrumentalness  + valence + tempo, data = tempDf2, family = "binomial")
+summary(model)
+
+#keep acousticness, removing energy and loudness 
+
+exp(coef(model))
+```
+
+
+
+
+
